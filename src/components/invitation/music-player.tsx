@@ -8,6 +8,8 @@ import { wedding } from "@/lib/wedding";
 interface YTPlayer {
   playVideo: () => void;
   pauseVideo: () => void;
+  seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
+  getCurrentTime: () => number;
   setVolume: (volume: number) => void;
   destroy: () => void;
 }
@@ -41,7 +43,7 @@ declare global {
 
 /**
  * Floating background music control for "Bismillah (Tere Naam Se Shuru) — Kailash Kher".
- * Loads YouTube IFrame API once the envelope is opened and starts playback on user unlock.
+ * Plays only the requested opening segment (0:28 to 1:31) and stops cleanly at 1:31.
  */
 export function MusicPlayer({ enabled }: { enabled: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -52,6 +54,23 @@ export function MusicPlayer({ enabled }: { enabled: boolean }) {
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [errored, setErrored] = useState(false);
+
+  const { startSeconds, endSeconds } = wedding.music;
+
+  const startFromSegment = useCallback(
+    (player: YTPlayer) => {
+      try {
+        const current = player.getCurrentTime?.() ?? 0;
+        if (current < startSeconds || current >= endSeconds) {
+          player.seekTo(startSeconds, true);
+        }
+        player.playVideo();
+      } catch {
+        // Autoplay may require an explicit tap on mobile browsers
+      }
+    },
+    [startSeconds, endSeconds],
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -68,10 +87,10 @@ export function MusicPlayer({ enabled }: { enabled: boolean }) {
           controls: 0,
           disablekb: 1,
           fs: 0,
-          loop: 1,
           modestbranding: 1,
-          playlist: wedding.music.youtubeId,
           playsinline: 1,
+          start: startSeconds,
+          end: endSeconds,
         },
         events: {
           onReady: (event) => {
@@ -79,22 +98,18 @@ export function MusicPlayer({ enabled }: { enabled: boolean }) {
             event.target.setVolume(70);
             setReady(true);
             if (enabledRef.current) {
-              try {
-                event.target.playVideo();
-              } catch {
-                // Autoplay may require an explicit tap on mobile browsers
-              }
+              startFromSegment(event.target);
             }
           },
           onStateChange: (event) => {
             if (cancelled || !window.YT?.PlayerState) return;
             if (event.data === window.YT.PlayerState.PLAYING) {
               setPlaying(true);
-            } else if (
-              event.data === window.YT.PlayerState.PAUSED ||
-              event.data === window.YT.PlayerState.ENDED
-            ) {
+            } else if (event.data === window.YT.PlayerState.PAUSED) {
               setPlaying(false);
+            } else if (event.data === window.YT.PlayerState.ENDED) {
+              setPlaying(false);
+              playerRef.current?.seekTo(startSeconds, true);
             }
           },
           onError: () => {
@@ -126,17 +141,31 @@ export function MusicPlayer({ enabled }: { enabled: boolean }) {
       playerRef.current?.destroy();
       playerRef.current = null;
     };
-  }, []);
+  }, [startSeconds, endSeconds, startFromSegment]);
 
   useEffect(() => {
     if (enabled && ready && playerRef.current && !playing) {
-      try {
-        playerRef.current.playVideo();
-      } catch {
-        // User can tap the floating pill if blocked by browser autoplay policy
-      }
+      startFromSegment(playerRef.current);
     }
-  }, [enabled, ready]);
+  }, [enabled, ready, startFromSegment]);
+
+  // Enforce stopping cleanly at 1:31 (91s) even on replays
+  useEffect(() => {
+    if (!playing || !playerRef.current) return;
+
+    const id = window.setInterval(() => {
+      const player = playerRef.current;
+      if (!player) return;
+      const current = player.getCurrentTime?.() ?? 0;
+      if (current >= endSeconds) {
+        player.pauseVideo();
+        player.seekTo(startSeconds, true);
+        setPlaying(false);
+      }
+    }, 300);
+
+    return () => window.clearInterval(id);
+  }, [playing, startSeconds, endSeconds]);
 
   const togglePlay = useCallback(() => {
     if (!playerRef.current || !ready) return;
@@ -144,10 +173,10 @@ export function MusicPlayer({ enabled }: { enabled: boolean }) {
       playerRef.current.pauseVideo();
       setPlaying(false);
     } else {
-      playerRef.current.playVideo();
+      startFromSegment(playerRef.current);
       setPlaying(true);
     }
-  }, [playing, ready]);
+  }, [playing, ready, startFromSegment]);
 
   return (
     <>
