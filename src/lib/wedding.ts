@@ -50,8 +50,8 @@ export const wedding = {
   music: {
     title: "Bismillah (Tere Naam Se Shuru)",
     artist: "Kailash Kher · Salim-Sulaiman",
-    youtubeId: "w1sqYgnwEqI",
-    youtubeUrl: "https://www.youtube.com/watch?v=w1sqYgnwEqI",
+    youtubeId: "akOGqVSeVGk",
+    youtubeUrl: "https://youtu.be/akOGqVSeVGk?si=P4F8rz8aBZ-Q1770",
   },
   meta: {
     title: "Qazi Haris Rasool & Dr. Zoya Mobeen — Dawat-e-Walima Invitation | 9 Jan 2027",
